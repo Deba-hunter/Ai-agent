@@ -1,80 +1,69 @@
 import os
-from io import BytesIO
 from flask import Flask, render_template, request, jsonify
-from dotenv import load_dotenv
-from PIL import Image
-from google import genai
-from google.genai import types
-
-load_dotenv()
+from groq import Groq
 
 app = Flask(__name__)
 
-# Gemini client (API key .env file se uthayega)
-api_key = os.getenv("GEMINI_API_KEY")
-client = genai.Client(api_key=api_key)
-
-# Conversation memory (simple session list)
-chat_history = []
-
-SYSTEM_INSTRUCTION = (
-    "Tum ek friendly, smart Indian AI assistant ho (bilkul Gemini jaisa). "
-    "Hamesha simple aur natural Hindi/Hinglish mein jawab do (jaisa user baat kare). "
-    "Agar user koi photo ya camera image dikhaye, to use dhyan se analyze karo. "
-    "Zaroorat ho to Google Search tool use karke exact naam, brand, specs, ya current info verify karke batao. "
-    "Jawab concise, clear aur bol kar sunne mein aasaan rakho."
-)
+def get_client():
+    api_key = os.environ.get("GROQ_API_KEY")
+    if not api_key:
+        raise ValueError("GROQ_API_KEY missing hai! Render Environment mein add karo.")
+    return Groq(api_key=api_key.strip())
 
 @app.route("/")
 def home():
     return render_template("index.html")
 
-@app.route("/ask", methods=["POST"])
-def ask():
+@app.route("/chat", methods=["POST"])
+def chat():
     try:
-        user_text = request.form.get("message", "").strip()
-        image_file = request.files.get("image")
+        client = get_client()
+        data = request.get_json(silent=True) or {}
+        user_msg = (data.get("message") or "").strip()
+        image_data = data.get("image")  # base64 data URL
 
-        if not user_text and not image_file:
-            return jsonify({"error": "Kuch likho ya photo bhejo!"}), 400
-
-        parts = []
-        if user_text:
-            parts.append(user_text)
+        if image_data:
+            if not image_data.startswith("data:"):
+                image_data = f"data:image/jpeg;base64,{image_data}"
+            messages = [
+                {
+                    "role": "system",
+                    "content": "Tum ek friendly Indian AI assistant ho. Hamesha simple Hinglish ya Hindi mein clear aur chhota jawab do."
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": user_msg or "Is photo mein kya hai? Simple Hindi/Hinglish mein batao."},
+                        {"type": "image_url", "image_url": {"url": image_data}},
+                    ],
+                },
+            ]
+            model_name = "llama-3.2-11b-vision-preview"
         else:
-            parts.append("Is photo mein kya hai? Achhe se pehchano aur agar zaroori ho to search karke exact details batao.")
+            if not user_msg:
+                return jsonify({"reply": "Kuch type ya bol kar poochho bhai!"})
+            messages = [
+                {
+                    "role": "system",
+                    "content": "Tum ek friendly Indian AI assistant ho. Hamesha simple Hinglish ya Hindi mein clear aur helpful jawab do."
+                },
+                {"role": "user", "content": user_msg},
+            ]
+            model_name = "llama-3.3-70b-versatile"
 
-        # Agar photo ya camera snapshot aaya hai
-        if image_file:
-            img_bytes = image_file.read()
-            img = Image.open(BytesIO(img_bytes))
-            parts.append(img)
-
-        # Agentic config: Google Search tool ON
-        config = types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION,
-            tools=[{"google_search": {}}],
+        completion = client.chat.completions.create(
+            model=model_name,
+            messages=messages,
             temperature=0.7,
+            max_tokens=512,
         )
-
-        # Gemini 2.5 Flash model (Fast, Vision + Search supported)
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",            
-            contents=parts,
-            config=config,
-        )
-
-        reply_text = response.text or "Maaf karna, iska jawab abhi nahi mil paaya."
-
-        return jsonify({"reply": reply_text})
+        reply = completion.choices[0].message.content
+        return jsonify({"reply": reply})
 
     except Exception as e:
-        return jsonify({"error": f"Error aaya: {str(e)}"}), 500
-
-@app.route("/reset", methods=["POST"])
-def reset():
-    chat_history.clear()
-    return jsonify({"status": "ok", "message": "Sab reset ho gaya!"})
+        return jsonify({"reply": f"Error aaya: {str(e)}"}), 500
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
+            
