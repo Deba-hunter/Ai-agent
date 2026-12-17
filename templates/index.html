@@ -16,16 +16,16 @@
     #img-bar { display: none; padding: 6px 12px; background: #1e293b; font-size: 12px; color: #93c5fd; justify-content: space-between; align-items: center; }
     #img-bar button { background: #ef4444; color: #fff; border: none; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
     footer { display: flex; gap: 6px; padding: 10px; background: #1e293b; align-items: center; }
-    input[type="text"] { flex: 1; padding: 10px 12px; border-radius: 20px; border: none; outline: none; background: #0f172a; color: #fff; font-size: 14px; }
-    button.icon-btn { background: #334155; color: #fff; border: none; border-radius: 50%; width: 40px; height: 40px; font-size: 18px; cursor: pointer; }
-    button.send-btn { background: #2563eb; color: #fff; border: none; border-radius: 20px; padding: 10px 16px; font-weight: bold; cursor: pointer; }
+    input[type="text"] { flex: 1; padding: 10px 12px; border-radius: 20px; border: none; outline: none; background: #0f172a; color: #fff; font-size: 14px; min-width: 0; }
+    button.icon-btn { background: #334155; color: #fff; border: none; border-radius: 50%; width: 38px; height: 38px; font-size: 16px; cursor: pointer; flex-shrink: 0; }
+    button.send-btn { background: #2563eb; color: #fff; border: none; border-radius: 20px; padding: 10px 14px; font-weight: bold; cursor: pointer; flex-shrink: 0; }
   </style>
 </head>
 <body>
   <header>AI Chat • Vision • Voice</header>
 
   <div id="chat">
-    <div class="msg bot">Namaste! Mujhse kuch bhi poochho (bol kar ya likh kar), ya 📷 button se photo bhejo—main turant jawab dunga.</div>
+    <div class="msg bot">Namaste! Mujhse kuch bhi poochho (bol kar ya likh kar), ya gallery / camera se koi photo bhejo—main turant bol kar jawab dunga.</div>
   </div>
 
   <div id="img-bar">
@@ -34,8 +34,13 @@
   </div>
 
   <footer>
-    <input type="file" id="img-input" accept="image/*" style="display:none" />
-    <button class="icon-btn" onclick="document.getElementById('img-input').click()" title="Photo">📷</button>
+    <!-- 1. Gallery / File picker -->
+    <input type="file" id="gallery-input" accept="image/*" style="display:none" />
+    <!-- 2. Direct Camera capture -->
+    <input type="file" id="camera-input" accept="image/*" capture="environment" style="display:none" />
+
+    <button class="icon-btn" onclick="document.getElementById('gallery-input').click()" title="Gallery / File">📎</button>
+    <button class="icon-btn" onclick="document.getElementById('camera-input').click()" title="Camera">📷</button>
     <button class="icon-btn" id="mic-btn" onclick="startVoice()" title="Voice">🎤</button>
     <input type="text" id="msg-input" placeholder="Bolo ya type karo..." onkeydown="if(event.key==='Enter') sendMessage()" />
     <button class="send-btn" onclick="sendMessage()">Send</button>
@@ -45,24 +50,29 @@
     let selectedImage = null;
     const chatBox = document.getElementById("chat");
     const msgInput = document.getElementById("msg-input");
-    const imgInput = document.getElementById("img-input");
+    const galleryInput = document.getElementById("gallery-input");
+    const cameraInput = document.getElementById("camera-input");
     const imgBar = document.getElementById("img-bar");
 
-    imgInput.addEventListener("change", () => {
-      const file = imgInput.files[0];
+    function handleFileSelect(input) {
+      const file = input.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = (e) => {
         selectedImage = e.target.result;
         imgBar.style.display = "flex";
-        document.getElementById("img-name").textContent = "📷 " + file.name;
+        document.getElementById("img-name").textContent = "📷 " + (file.name || "Camera Photo");
       };
       reader.readAsDataURL(file);
-    });
+    }
+
+    galleryInput.addEventListener("change", () => handleFileSelect(galleryInput));
+    cameraInput.addEventListener("change", () => handleFileSelect(cameraInput));
 
     function clearImage() {
       selectedImage = null;
-      imgInput.value = "";
+      galleryInput.value = "";
+      cameraInput.value = "";
       imgBar.style.display = "none";
     }
 
@@ -99,8 +109,9 @@
           body: JSON.stringify({ message: text, image: imgToSend }),
         });
         const data = await res.json();
-        loading.textContent = data.reply || "Koi jawab nahi mila.";
-        speak(data.reply);
+        const reply = data.reply || "Koi jawab nahi mila.";
+        loading.textContent = reply;
+        speak(reply);
       } catch (err) {
         loading.textContent = "Network error: " + err.message;
       }
@@ -126,12 +137,18 @@
 
     function speak(text) {
       if (!("speechSynthesis" in window) || !text) return;
+      // Saare emojis aur symbols bolne se pehle hata do
+      const cleanText = text
+        .replace(/\p{Extended_Pictographic}/gu, "")
+        .replace(/[*#_`~]/g, "")
+        .trim();
+      if (!cleanText) return;
+
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
+      const utter = new SpeechSynthesisUtterance(cleanText);
       utter.lang = "hi-IN";
       window.speechSynthesis.speak(utter);
     }
   </script>
 </body>
-  </html>
-  
+</html>
