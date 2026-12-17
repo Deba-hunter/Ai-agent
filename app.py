@@ -1,12 +1,16 @@
 import os
 import re
 import io
+import json
 import asyncio
-from flask import Flask, render_template, request, jsonify, send_file
+import urllib.request
+from flask import Flask, render_template, request, jsonify, send_file, session
 from groq import Groq
 import edge_tts
 
 app = Flask(__name__)
+# Session use karne ke liye secret key (Render env mein SECRET_KEY daal sakte ho)
+app.secret_key = os.environ.get("SECRET_KEY", "archana-secret-key-2026")
 
 # Emojis aur markdown symbols hatane ke liye
 EMOJI_PATTERN = re.compile(
@@ -56,8 +60,46 @@ async def generate_audio_bytes(text: str, voice: str) -> bytes:
             audio.extend(chunk["data"])
     return bytes(audio)
 
+def fetch_live_weather(city: str) -> str:
+    """Free wttr.in API se real-time weather nikalta hai (bina API key ke)."""
+    try:
+        safe_city = urllib.parse.quote(city.strip())
+        url = f"https://wttr.in/{safe_city}?format=j1"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=5) as response:
+            data = json.loads(response.read().decode())
+        current = data["current_condition"][0]
+        temp_c = current["temp_C"]
+        feels_like = current["FeelsLikeC"]
+        desc = current["weatherDesc"][0]["value"]
+        humidity = current["humidity"]
+        return f"LIVE WEATHER for {city.title()}: Temp {temp_c}°C (feels like {feels_like}°C), Condition: {desc}, Humidity: {humidity}%."
+    except Exception:
+        return ""
+
+def detect_weather_context(user_msg: str) -> str:
+    """Agar user ne weather/temp pucha hai to city nikal kar live data lata hai."""
+    weather_keywords = r"\b(weather|temperature|temp|mausam|garmi|thand|barish|climate|degree|tapman)\b"
+    if not re.search(weather_keywords, user_msg.lower()):
+        return ""
+
+    # Common filler words hata kar city ka naam guess karna
+    cleaned = re.sub(r"[^\w\s]", "", user_msg.lower())
+    stop_words = {
+        "aaj", "abhi", "ka", "ki", "ke", "mein", "me", "in", "of", "the", "is",
+        "what", "kya", "kitna", "hai", "batao", "bata", "tell", "weather",
+        "temperature", "temp", "mausam", "garmi", "thand", "barish", "climate",
+        "degree", "tapman", "kaisa", "kaise", "today", "now", "please", "pls",
+        "yaar", "bhai", "archana", "wahan", "yahan", "here"
+    }
+    words = [w for w in cleaned.split() if w not in stop_words]
+    city = " ".join(words) if words else "Bhubaneswar"  # Default city agar koi naam na ho
+    return fetch_live_weather(city)
+
 @app.route("/")
 def home():
+    # Naya page load hone par session reset (taaki pehli baar hi greet kare)
+    session["greeted"] = False
     return render_template("index.html")
 
 @app.route("/chat", methods=["POST"])
@@ -68,16 +110,36 @@ def chat():
         user_msg = (data.get("message") or "").strip()
         image_data = data.get("image")
 
+        # Check karo ki yeh conversation ki pehli message hai ya nahi
+        is_first_turn = not session.get("greeted", False)
+
+        if is_first_turn:
+            greeting_rule = (
+                "This is the VERY FIRST message of the conversation. "
+                "Start your reply with a brief greeting: 'Namaste, main Archana hoon.' "
+                "and then answer the user naturally."
+            )
+            session["greeted"] = True
+        else:
+            greeting_rule = (
+                "The conversation has already started. DO NOT introduce yourself as Archana again "
+                "and DO NOT say 'Namaste, main Archana hoon' unless the user specifically asks your name."
+            )
+
+        # Live weather check
+        weather_info = detect_weather_context(user_msg) if user_msg else ""
+        weather_rule = f"\nUse this live real-time weather data in your answer naturally: {weather_info}" if weather_info else ""
+
         system_prompt = (
             "Your name is Archana. You are a friendly, smart, and sweet AI assistant. "
-            "Whenever a conversation starts or someone greets you or asks your name, "
-            "introduce yourself as 'Namaste, main Archana hoon.' "
+            f"{greeting_rule} "
             "Always detect the user's language and reply in the exact same language and script: "
             "- English -> reply strictly in English. "
             "- Hindi (Devanagari) -> reply in Hindi. "
             "- Hinglish (Hindi in Latin letters) -> reply in Hinglish. "
             "- Odia (ଓଡ଼ିଆ script or Romanized Odia) -> reply in Odia. "
             "Keep answers clear and concise. Never use emojis in your replies."
+            f"{weather_rule}"
         )
 
         if image_data:
@@ -96,7 +158,8 @@ def chat():
             model_name = "llama-3.2-11b-vision-preview"
         else:
             if not user_msg:
-                return jsonify({"reply": "Namaste, main Archana hoon! Kuch type ya bol kar poochho."})
+                reply = "Namaste, main Archana hoon! Kuch type ya bol kar poochho." if is_first_turn else "Kuch type ya bol kar poochho!"
+                return jsonify({"reply": reply, "speech": reply})
             messages = [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_msg},
