@@ -21,7 +21,6 @@
       color: #f8fafc;
     }
 
-    /* Stylish Glass Header (Fixed Top) */
     header {
       position: fixed;
       top: 0;
@@ -91,7 +90,6 @@
       50% { opacity: 0.5; transform: scale(0.85); }
     }
 
-    /* Chat Area */
     #chat {
       position: fixed;
       top: 66px;
@@ -151,7 +149,6 @@
       border: 1px solid rgba(255, 255, 255, 0.15);
     }
 
-    /* Image Attached Bar (Fixed just above Footer) */
     #img-bar {
       display: none;
       position: fixed;
@@ -179,7 +176,6 @@
       cursor: pointer;
     }
 
-    /* Modern Input Bar (Fixed Bottom — hamesha dikhega) */
     footer {
       position: fixed;
       bottom: 0;
@@ -249,7 +245,6 @@
 
     button.send-btn:active { transform: scale(0.94); }
 
-    /* Listening Mic Pulse */
     .listening {
       background: linear-gradient(135deg, #ef4444, #f97316) !important;
       box-shadow: 0 0 15px rgba(239, 68, 68, 0.8);
@@ -289,6 +284,7 @@
 
   <script>
     let selectedImage = null;
+    let currentAudio = null;
     const chatBox = document.getElementById("chat");
     const msgInput = document.getElementById("msg-input");
     const galleryInput = document.getElementById("gallery-input");
@@ -376,28 +372,39 @@
       recog.onend = () => { micBtn.classList.remove("listening"); };
     }
 
-    function speak(text) {
-      if (!("speechSynthesis" in window) || !text) return;
+    async function speak(text) {
+      if (!text) return;
       const cleanText = text
         .replace(/\p{Extended_Pictographic}/gu, "")
         .replace(/[*#_`~]/g, "")
         .trim();
       if (!cleanText) return;
 
-      const hasOdia = /[\u0B00-\u0B7F]/.test(cleanText);
-      const hasHindi = /[\u0900-\u097F]/.test(cleanText);
-
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(cleanText);
-      if (hasOdia) {
-        utter.lang = "or-IN";
-      } else if (hasHindi) {
-        utter.lang = "hi-IN";
-      } else {
-        utter.lang = "en-IN";
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio = null;
       }
-      window.speechSynthesis.speak(utter);
+
+      try {
+        const res = await fetch("/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: cleanText }),
+        });
+        if (!res.ok) throw new Error("TTS failed");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        currentAudio = new Audio(url);
+        currentAudio.play();
+      } catch (e) {
+        if ("speechSynthesis" in window) {
+          const utter = new SpeechSynthesisUtterance(cleanText);
+          utter.lang = /[\u0B00-\u0B7F]/.test(cleanText) ? "or-IN" : (/[\u0900-\u097F]/.test(cleanText) ? "hi-IN" : "en-IN");
+          window.speechSynthesis.speak(utter);
+        }
+      }
     }
   </script>
 </body>
-</html>
+  </html>
+    
