@@ -25,7 +25,7 @@
   <header>AI Chat • Vision • Voice</header>
 
   <div id="chat">
-    <div class="msg bot">Namaste! Mujhse kuch bhi poochho (bol kar ya likh kar), ya gallery / camera se koi photo bhejo—main turant bol kar jawab dunga.</div>
+    <div class="msg bot">Namaste! Ask me anything in English, Hindi, Hinglish, or Odia — by typing, speaking, or sending a photo.</div>
   </div>
 
   <div id="img-bar">
@@ -124,7 +124,7 @@
         return;
       }
       const recog = new SpeechRecognition();
-      recog.lang = "hi-IN";
+      recog.lang = "en-IN";
       recog.start();
       const micBtn = document.getElementById("mic-btn");
       micBtn.style.background = "#ef4444";
@@ -137,18 +137,28 @@
 
     function speak(text) {
       if (!("speechSynthesis" in window) || !text) return;
-      // Saare emojis aur symbols bolne se pehle hata do
       const cleanText = text
         .replace(/\p{Extended_Pictographic}/gu, "")
         .replace(/[*#_`~]/g, "")
         .trim();
       if (!cleanText) return;
 
+      // Auto-detect language for voice output: Odia, Hindi, or English
+      const hasOdia = /[\u0B00-\u0B7F]/.test(cleanText);
+      const hasHindi = /[\u0900-\u097F]/.test(cleanText);
+
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(cleanText);
-      utter.lang = "hi-IN";
+      if (hasOdia) {
+        utter.lang = "or-IN";
+      } else if (hasHindi) {
+        utter.lang = "hi-IN";
+      } else {
+        utter.lang = "en-IN";
+      }
       window.speechSynthesis.speak(utter);
     }
   </script>
 </body>
-</html>
+  </html>
+  
