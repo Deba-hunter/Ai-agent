@@ -59,7 +59,7 @@ def ask():
 
         # Gemini 2.5 Flash model (Fast, Vision + Search supported)
         response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",            
+            model="gemini-3.6-flash",            
             contents=parts,
             config=config,
         )
