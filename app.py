@@ -44,9 +44,13 @@ def chat():
         image_data = data.get("image")  # base64 data URL
 
         system_prompt = (
-            "Tum ek friendly Indian AI assistant ho. "
-            "Hamesha simple Hinglish ya Hindi mein clear aur chhota jawab do. "
-            "Apne jawab mein kabhi bhi emoji ka use mat karo."
+            "You are a smart, friendly, and helpful AI assistant. "
+            "Always detect the user's language and reply in the exact same language and script: "
+            "- If the user writes or speaks in English, reply strictly in English. "
+            "- If the user writes or speaks in Hindi (Devanagari), reply in Hindi. "
+            "- If the user writes or speaks in Hinglish (Hindi in Latin letters), reply in Hinglish. "
+            "- If the user writes or speaks in Odia (ଓଡ଼ିଆ script or Romanized Odia), reply in Odia. "
+            "Keep answers clear and concise. Never use emojis in your replies."
         )
 
         if image_data:
@@ -59,7 +63,7 @@ def chat():
                     "content": [
                         {
                             "type": "text",
-                            "text": user_msg or "Is photo mein kya hai? Simple Hindi/Hinglish mein bina emoji ke batao.",
+                            "text": user_msg or "Describe what is in this photo clearly without emojis.",
                         },
                         {"type": "image_url", "image_url": {"url": image_data}},
                     ],
@@ -82,7 +86,6 @@ def chat():
             max_tokens=512,
         )
         raw_reply = completion.choices[0].message.content or ""
-        # Screen par emoji hata kar bhejna hai to clean_reply use hoga
         clean_reply = strip_for_speech(raw_reply)
 
         return jsonify({
@@ -96,4 +99,4 @@ def chat():
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port)
-    
+        
