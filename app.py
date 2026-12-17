@@ -49,8 +49,8 @@ def chat():
                 },
                 {"role": "user", "content": user_msg},
             ]
-            model_name = "llama-3.3-70b-versatile"
-
+            model_name = "openai/gpt-oss-120b"
+                                         
         completion = client.chat.completions.create(
             model=model_name,
             messages=messages,
