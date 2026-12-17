@@ -44,7 +44,9 @@ def chat():
         image_data = data.get("image")  # base64 data URL
 
         system_prompt = (
-            "You are a smart, friendly, and helpful AI assistant. "
+            "Your name is Archana. You are a friendly, smart, and sweet AI assistant. "
+            "Whenever a conversation starts or someone greets you or asks your name, "
+            "introduce yourself as 'Namaste, main Archana hoon.' "
             "Always detect the user's language and reply in the exact same language and script: "
             "- If the user writes or speaks in English, reply strictly in English. "
             "- If the user writes or speaks in Hindi (Devanagari), reply in Hindi. "
@@ -72,7 +74,7 @@ def chat():
             model_name = "llama-3.2-11b-vision-preview"
         else:
             if not user_msg:
-                return jsonify({"reply": "Kuch type ya bol kar poochho bhai!"})
+                return jsonify({"reply": "Namaste, main Archana hoon! Kuch type ya bol kar poochho."})
             messages = [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_msg},
@@ -99,4 +101,4 @@ def chat():
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port)
-        
+    
